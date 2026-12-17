@@ -92,7 +92,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .side{display:flex;flex-direction:column;gap:20px;}
 .cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
 .cal-head button{width:28px;height:28px;border-radius:9px;border:1px solid var(--line);background:#FBF8F4;color:var(--ink);cursor:pointer;font-size:15px;line-height:1;}
-#calTitle{font-size:14.5px;font-weight:700;}
+#calTitle{font-size:14.5px;font-weight:700;cursor:pointer;user-select:none;}
+#calTitle::after{content:' ▾';font-size:11px;color:var(--ink-soft);}
+#calTitle:hover{color:var(--accent-deep);}
 .cal-week{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--ink-soft);margin-bottom:6px;}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
 .cal-cell{aspect-ratio:1;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--ink);cursor:pointer;transition:.12s;}
@@ -105,6 +107,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .cal-cell.today{box-shadow:inset 0 0 0 1.5px var(--accent);}
 .cal-legend{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:10.5px;color:var(--ink-soft);}
 .cal-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;}
+
+/* ---- 月份选择弹窗 ---- */
+#monthGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.month-cell{padding:10px 0;border-radius:12px;border:none;background:#F2ECE5;color:var(--ink-soft);font-size:13px;cursor:pointer;font-weight:600;transition:.12s;font-family:inherit;}
+.month-cell:hover{background:#EADFD3;color:var(--ink);}
+.month-cell.active{background:var(--accent-deep);color:#fff;}
 
 /* ---- 统计面板 ---- */
 .stats-tabs{display:flex;gap:8px;margin-bottom:14px;}
@@ -242,6 +250,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
     <div class="modal-head"><h2 id="modalTitle">记录此刻</h2><button class="close" id="closeBtn">✕</button></div>
     <div class="field"><label>开始时间</label><input type="time" id="startInput"></div>
     <div class="field"><label>结束时间</label><input type="time" id="endInput"></div>
+    <div class="field">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink);font-weight:600;">
+        <input type="checkbox" id="crossDayInput" style="width:16px;height:16px;accent-color:var(--accent-deep);margin:0;">
+        <span>跨天（次日结束）</span>
+      </label>
+      <div id="crossDayHint" style="font-size:11.5px;color:var(--ink-soft);margin-top:4px;min-height:16px;"></div>
+    </div>
     <div class="field"><label>情绪（可多选）</label>
       <div class="emo-row" id="emotionRow"></div>
       <div class="emo-more-row">
@@ -293,6 +308,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
     </div>
     <div id="settingsBody"></div>
     <p style="font-size:11.5px;color:var(--ink-soft);line-height:1.7;margin-top:12px;">默认情绪仅可修改图标，不可删除；自定义情绪可编辑名称和图标，也可删除。重命名或删除不会影响历史记录中的情绪显示（未找到时显示为灰色）。</p>
+    <div style="margin-top:16px;padding:12px 14px;background:#FAF6F1;border-radius:14px;">
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">统计显示</div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+        <span style="font-size:12.5px;color:var(--ink);">最高频情绪并列时显示「无」</span>
+        <input type="checkbox" id="tieModeToggle" style="width:16px;height:16px;accent-color:var(--accent-deep);margin:0;">
+      </label>
+      <p style="font-size:11px;color:var(--ink-soft);line-height:1.7;margin-top:6px;">关闭时并列显示所有最高频情绪；开启时显示「无（当前时间段内所有情绪记录频率相同）」。</p>
+    </div>
   </div>
 </div>
 
@@ -331,6 +354,20 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
       <button class="btn ghost" id="confirmCancel">取消</button>
       <button class="btn primary" id="confirmOk">确定</button>
     </div>
+  </div>
+</div>
+
+<!-- 月份选择弹窗 -->
+<div class="modal" id="monthModal">
+  <div class="modal-backdrop" id="monthBackdrop"></div>
+  <div class="modal-card" style="max-width:320px;">
+    <div class="modal-head"><h2>选择月份</h2><button class="close" id="monthCloseBtn">✕</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+      <button class="navbtn" id="monthYearPrev">‹</button>
+      <div id="monthYearLabel" style="font-size:16px;font-weight:700;">2025年</div>
+      <button class="navbtn" id="monthYearNext">›</button>
+    </div>
+    <div id="monthGrid"></div>
   </div>
 </div>
 
@@ -433,6 +470,7 @@ var data = [];
   var STORAGE_KEY='emotion_tree_hole';
   var EMOTION_CONFIG_KEY='emotion_tree_hole_emotions';
   var PRIVACY_KEY='emotion_tree_hole_privacy_date';
+  var TIE_MODE_KEY='emotion_tree_hole_tie_mode';
 
   var selectedDate=fmtDate(new Date()), calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
   var editingId=null, statsRange='week', lastAction=null, confirmResolve=null, inputCallback=null;
@@ -441,10 +479,14 @@ var data = [];
   var lastEmotionAction=null;
   var emotionConfig={custom:[], overrides:{}};
   var generatedBackupFiles = [];
+  var crossDay=false;
+  var tieShowNone=false;
+  var pickerYear=new Date().getFullYear();
 
   var $=function(id){return document.getElementById(id);};
   var dateBig=$('dateBig'),dateSub=$('dateSub'),dayList=$('dayList'),calTitle=$('calTitle'),calGrid=$('calGrid'),statsBody=$('statsBody');
   var modal=$('modal'),startInput=$('startInput'),endInput=$('endInput'),reasonInput=$('reasonInput'),formError=$('formError'),modalTitle=$('modalTitle'),undoBtn=$('undoBtn');
+  var crossDayInput=$('crossDayInput'),crossDayHint=$('crossDayHint'),tieModeToggle=$('tieModeToggle');
 
   /* ---------- 工具 ---------- */
   function pad(n){return (n<10?'0':'')+n;}
@@ -499,6 +541,8 @@ var data = [];
   function saveEmotionConfig(){
     try{ localStorage.setItem(EMOTION_CONFIG_KEY, JSON.stringify(emotionConfig)); }catch(e){}
   }
+  function loadTieMode(){ try{ tieShowNone = (localStorage.getItem(TIE_MODE_KEY)==='none'); }catch(e){ tieShowNone=false; } }
+  function saveTieMode(){ try{ localStorage.setItem(TIE_MODE_KEY, tieShowNone?'none':'list'); }catch(e){} }
 
   /* ---------- 数据加载与迁移（原生 localStorage，保持不变） ---------- */
   function loadData(){
@@ -747,7 +791,7 @@ var data = [];
       return '<div class="rec" data-id="'+esc(r.id)+'">'+
         '<div class="rec-body">'+
           '<div class="rec-tags">'+tagsHtml+'</div>'+
-          '<div class="rec-time">'+esc(r.startTime)+' – '+esc(r.endTime)+'</div>'+
+          '<div class="rec-time">'+esc(r.startTime)+' – '+(r.crossDay?'次日 ':'')+esc(r.endTime)+'</div>'+
           (r.reason?'<div class="rec-reason">'+esc(r.reason)+'</div>':'<div class="rec-reason muted">（未填写原因）</div>')+
         '</div><div class="rec-actions">'+
           '<button class="iconbtn" data-act="edit">✎</button>'+
@@ -833,13 +877,30 @@ var data = [];
       recs=data.filter(function(r){return (r.date||'').indexOf(ym)===0;});
     }
     var counts=collectEmotionCounts(recs);
-    var cnt=recs.length, maxEmo='无', maxC=0, e;
-    for(e in counts){ if(counts[e]>maxC){ maxC=counts[e]; maxEmo=e; } }
-    var topEmoObj=getEmotionByKey(maxEmo);
-    var topText = cnt>0 && maxEmo!=='无' ? ((topEmoObj?topEmoObj.emoji:'❓')+' '+maxEmo) : '无';
+    var cnt=recs.length, maxC=0, topEmotions=[], k;
+    for(k in counts){
+      if(counts[k]>maxC){ maxC=counts[k]; topEmotions=[k]; }
+      else if(counts[k]===maxC){ topEmotions.push(k); }
+    }
+    var topMetric;
+    if(cnt===0 || topEmotions.length===0){
+      topMetric='<div class="metric"><div class="m-label">最高频情绪</div><div class="m-num" style="font-size:18px;">无</div></div>';
+    }else if(topEmotions.length===1){
+      var singleEmo=topEmotions[0];
+      var singleObj=getEmotionByKey(singleEmo);
+      topMetric='<div class="metric"><div class="m-label">最高频情绪</div><div class="m-num" style="font-size:18px;">'+(singleObj?singleObj.emoji:'❓')+' '+esc(singleEmo)+'</div></div>';
+    }else if(tieShowNone){
+      topMetric='<div class="metric"><div class="m-label">最高频情绪</div><div class="m-num" style="font-size:16px;">无</div><div style="font-size:10px;color:var(--ink-soft);line-height:1.5;margin-top:3px;">当前时间段内所有情绪记录频率相同</div></div>';
+    }else{
+      var tieItems=topEmotions.map(function(name){
+        var tieObj=getEmotionByKey(name);
+        return '<div>'+(tieObj?tieObj.emoji:'❓')+' '+esc(name)+'</div>';
+      }).join('');
+      topMetric='<div class="metric"><div class="m-label">最高频情绪（并列）</div><div class="m-num" style="font-size:13px;line-height:1.45;">'+tieItems+'</div></div>';
+    }
     var metrics = '<div class="metric-row">'+
       '<div class="metric"><div class="m-label">记录次数</div><div class="m-num">'+cnt+'</div><div class="m-unit">次</div></div>'+
-      '<div class="metric"><div class="m-label">最高频情绪</div><div class="m-num" style="font-size:18px;">'+topText+'</div></div>'+
+      topMetric +
     '</div>';
     statsBody.innerHTML = metrics +
       '<div class="chart-wrap"><div class="chart-title">情绪占比</div>'+createPieChart(recs)+'</div>' +
@@ -877,27 +938,46 @@ var data = [];
       startInput.value=rec.startTime||'';
       endInput.value=rec.endTime||'';
       reasonInput.value=rec.reason||'';
+      crossDay=!!rec.crossDay;
+      crossDayInput.checked=crossDay;
+      crossDayHint.textContent='';
     }else{
       var now=new Date();
       startInput.value=pad(now.getHours())+':'+pad(now.getMinutes());
       var eh=new Date(now.getTime()+3600000);
       endInput.value=pad(eh.getHours())+':'+pad(eh.getMinutes());
       reasonInput.value='';
+      crossDay=false;
+      syncCrossDay();
     }
     formError.textContent='';
     renderEmotionPicker();
     modal.classList.add('open');
   }
   function closeForm(){modal.classList.remove('open');}
+  function syncCrossDay(){
+    var s=startInput.value, e=endInput.value;
+    if(s && e && timeToMin(e) < timeToMin(s)){
+      crossDay=true;
+      crossDayInput.checked=true;
+      crossDayHint.textContent='已自动识别为跨天（次日结束）';
+      crossDayHint.style.color='var(--ink-soft)';
+    }else if(s && e){
+      crossDay=false;
+      crossDayInput.checked=false;
+      crossDayHint.textContent='';
+    }
+  }
   function saveRecord(){
     var s=startInput.value,e=endInput.value;
     if(!s||!e){formError.textContent='请填写开始时间与结束时间';return;}
     var emotionsArr=Array.from(selectedEmotions);
     if(emotionsArr.length===0){formError.textContent='请至少选择一种情绪';return;}
-    var dur=calcDuration(s,e);
+    var dur=timeToMin(e)-timeToMin(s);
+    if(crossDay) dur+=1440;
     var rec={
       id:editingId||('e'+Date.now()+Math.random().toString(36).slice(2,7)),
-      date:selectedDate,startTime:s,endTime:e,duration:dur>0?dur:0,
+      date:selectedDate,startTime:s,endTime:e,crossDay:crossDay,duration:dur>0?dur:0,
       emotions:emotionsArr,reason:reasonInput.value.trim()
     };
     if(editingId){
@@ -924,6 +1004,32 @@ var data = [];
   function shiftDay(n){
     var d=parseDate(selectedDate);d.setDate(d.getDate()+n);
     selectedDate=fmtDate(d);calYear=d.getFullYear();calMonth=d.getMonth();renderAll();
+  }
+
+  /* ---------- 月份切换与月份选择器 ---------- */
+  function selectCalendarMonth(year, month){
+    calYear=year; calMonth=month;
+    var prev=parseDate(selectedDate);
+    var day=prev.getDate();
+    var daysInTarget=new Date(year, month+1, 0).getDate();
+    if(day>daysInTarget) day=daysInTarget;
+    selectedDate=fmtDate(new Date(year, month, day));
+    renderAll();
+  }
+  function openMonthPicker(){
+    pickerYear=calYear;
+    renderMonthGrid();
+    $('monthModal').classList.add('open');
+  }
+  function closeMonthPicker(){ $('monthModal').classList.remove('open'); }
+  function renderMonthGrid(){
+    $('monthYearLabel').textContent=pickerYear+'年';
+    var html='';
+    for(var m=0;m<12;m++){
+      var active=(pickerYear===calYear && m===calMonth)?' active':'';
+      html+='<button type="button" class="month-cell'+active+'" data-month="'+m+'">'+(m+1)+'月</button>';
+    }
+    $('monthGrid').innerHTML=html;
   }
 
   /* ---------- 新增自定义情绪（供设置与记录弹窗共用） ---------- */
@@ -968,12 +1074,17 @@ var data = [];
     body.innerHTML=html;
     $('undoEmotionBtn').disabled=!lastEmotionAction;
   }
-  function openSettings(){ renderSettings(); $('settingsModal').classList.add('open'); }
+  function openSettings(){ renderSettings(); tieModeToggle.checked=tieShowNone; $('settingsModal').classList.add('open'); }
   function closeSettings(){ $('settingsModal').classList.remove('open'); }
 
   $('settingsBtn').onclick=openSettings;
   $('settingsCloseBtn').onclick=closeSettings;
   $('settingsBackdrop').onclick=closeSettings;
+  tieModeToggle.onchange=function(){
+    tieShowNone=this.checked;
+    saveTieMode();
+    renderStats();
+  };
   $('refreshEmotionsBtn').onclick=function(){
     renderSettings();
     renderEmotionPicker();
@@ -1110,6 +1221,21 @@ var data = [];
   $('closeBtn').onclick=closeForm;
   $('modalBackdrop').onclick=closeForm;
   undoBtn.onclick=undo;
+  startInput.addEventListener('change',syncCrossDay);
+  startInput.addEventListener('input',syncCrossDay);
+  endInput.addEventListener('change',syncCrossDay);
+  endInput.addEventListener('input',syncCrossDay);
+  crossDayInput.onchange=function(){
+    crossDay=this.checked;
+    var s=startInput.value, e=endInput.value;
+    if(!crossDay && s && e && timeToMin(e) < timeToMin(s)){
+      crossDayHint.textContent='结束时间早于开始时间，若不跨天，时间设置可能有误';
+      crossDayHint.style.color='#C96F5E';
+    }else{
+      crossDayHint.textContent=crossDay?'已标记为次日结束':'';
+      crossDayHint.style.color='var(--ink-soft)';
+    }
+  };
 
   $('backupBtn').onclick=openBackup;
   $('backupCloseBtn').onclick=closeBackup;
@@ -1137,8 +1263,19 @@ var data = [];
     selectedDate=c.getAttribute('data-date');
     var nd=parseDate(selectedDate); calYear=nd.getFullYear(); calMonth=nd.getMonth(); renderAll();
   });
-  $('calPrev').onclick=function(){calMonth--;if(calMonth<0){calMonth=11;calYear--;}renderCalendar();};
-  $('calNext').onclick=function(){calMonth++;if(calMonth>11){calMonth=0;calYear++;}renderCalendar();};
+  $('calPrev').onclick=function(){var m=calMonth-1,y=calYear;if(m<0){m=11;y--;}selectCalendarMonth(y,m);};
+  $('calNext').onclick=function(){var m=calMonth+1,y=calYear;if(m>11){m=0;y++;}selectCalendarMonth(y,m);};
+  calTitle.onclick=openMonthPicker;
+  $('monthCloseBtn').onclick=closeMonthPicker;
+  $('monthBackdrop').onclick=closeMonthPicker;
+  $('monthYearPrev').onclick=function(){pickerYear--;renderMonthGrid();};
+  $('monthYearNext').onclick=function(){pickerYear++;renderMonthGrid();};
+  $('monthGrid').addEventListener('click',function(e){
+    var btn=e.target.closest('.month-cell'); if(!btn)return;
+    var m=parseInt(btn.getAttribute('data-month'),10);
+    selectCalendarMonth(pickerYear,m);
+    closeMonthPicker();
+  });
 
   var tabs=document.querySelectorAll('.tab');
   for(var t=0;t<tabs.length;t++){
@@ -1169,6 +1306,7 @@ var data = [];
     if($('backupModal').classList.contains('open')){closeBackup();return;}
     if($('settingsModal').classList.contains('open')){closeSettings();return;}
     if($('inputModal').classList.contains('open')){inputCallback=null;$('inputModal').classList.remove('open');return;}
+    if($('monthModal').classList.contains('open')){closeMonthPicker();return;}
     closeForm();
   });
 
@@ -1176,6 +1314,8 @@ var data = [];
   loadData().then(function(){
     migrateData();
     loadEmotionConfig();
+    loadTieMode();
+    tieModeToggle.checked=tieShowNone;
     renderAll();
     initPrivacy();
   });
