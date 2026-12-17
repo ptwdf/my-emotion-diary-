@@ -254,11 +254,18 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
     <div class="modal-head"><h2 id="modalTitle">记录此刻</h2><button class="close" id="closeBtn">✕</button></div>
     <div class="field"><label>开始时间</label><input type="time" id="startInput"></div>
     <div class="field"><label>结束时间</label><input type="time" id="endInput"></div>
-    <div class="field">
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--ink);font-weight:600;">
-        <input type="checkbox" id="crossDayInput" style="width:16px;height:16px;accent-color:var(--accent-deep);margin:0;">
-        <span>跨天（次日结束）</span>
-      </label>
+    <div class="field" id="crossDayField" style="display:none;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--ink);font-weight:600;">
+        <span>跨天：</span>
+        <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--ink);font-weight:600;">
+          <input type="radio" name="crossMode" id="crossNextInput" value="next" style="width:15px;height:15px;accent-color:var(--accent-deep);margin:0;">
+          <span>次日结束</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--ink);font-weight:600;">
+          <input type="radio" name="crossMode" id="crossSameInput" value="same" style="width:15px;height:15px;accent-color:var(--accent-deep);margin:0;">
+          <span>当日结束</span>
+        </label>
+      </div>
       <div id="crossDayHint" style="font-size:11.5px;color:var(--ink-soft);margin-top:4px;min-height:16px;"></div>
     </div>
     <div class="field"><label>情绪（可多选）</label>
@@ -432,7 +439,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
       </div>
       <div class="faq-item">
         <div class="faq-q">🌙 跨天（熬夜到第二天）怎么记录？</div>
-        <div class="faq-a">记录时若「结束时间」早于「开始时间」（比如 23:00 → 次日 01:00），会自动识别为跨天并勾选「跨天（次日结束）」，时长按次日计算，列表中显示「次日」。凌晨补记前一天时，会按当前时刻判断：结束时刻早于当前时间，按“今天 → 明天”处理；结束时刻晚于等于当前时间，按“昨天 → 今天”处理（如 01:30 补记 17 日 23:30–18 日 01:30，会自动归到 17 日）。跨天记录默认归到开始那一天、统计也只按开始那天算；可在 ⚙️ 情绪设置里开启「跨天记录在次日也显示」，让它次日也显示（仅显示、不影响统计）。</div>
+        <div class="faq-a">记录时若「结束时间」早于「开始时间」（比如 23:30 → 次日 01:30），会出现「跨天：次日结束 / 当日结束」二选一，并强制按跨天处理（不能取消）。选项相对当前选中的记录日期：次日结束 = 选中日期 → 次日，当日结束 = 前一天 → 选中日期。当记录日期选为今天时，默认按当前时间自动选择：结束时刻早于当前时间选“次日结束”（今天 → 明天）；结束时刻晚于等于当前时间选“当日结束”（昨天 → 今天）。例如 18 日 01:30 补记 17 日 23:30–18 日 01:30，会选“当日结束”并归到 17 日。其他日期默认“次日结束”，也可以手动切换。普通同日（结束时间不早于开始时间）不会显示跨天选项。跨天记录默认归到开始那一天、统计也只按开始那天算；可在 ⚙️ 情绪设置里开启「跨天记录在次日也显示」，让它次日也显示（仅显示、不影响统计）。</div>
       </div>
       <div class="faq-item">
         <div class="faq-q">🗓 怎么快速跳转到某个月？</div>
@@ -511,6 +518,8 @@ var data = [];
   var emotionConfig={custom:[], overrides:{}};
   var generatedBackupFiles = [];
   var crossDay=false;
+  var crossMode='next';
+  var crossModeManual=false;
   var tieShowNone=false;
   var crossDayShowBoth=false;
   var pickerYear=new Date().getFullYear();
@@ -518,7 +527,7 @@ var data = [];
   var $=function(id){return document.getElementById(id);};
   var dateBig=$('dateBig'),dateSub=$('dateSub'),dayList=$('dayList'),calTitle=$('calTitle'),calGrid=$('calGrid'),statsBody=$('statsBody');
   var modal=$('modal'),startInput=$('startInput'),endInput=$('endInput'),reasonInput=$('reasonInput'),formError=$('formError'),modalTitle=$('modalTitle'),undoBtn=$('undoBtn');
-  var crossDayInput=$('crossDayInput'),crossDayHint=$('crossDayHint'),tieModeToggle=$('tieModeToggle'),crossDayBothToggle=$('crossDayBothToggle');
+  var crossNextInput=$('crossNextInput'),crossSameInput=$('crossSameInput'),crossDayField=$('crossDayField'),crossDayHint=$('crossDayHint'),tieModeToggle=$('tieModeToggle'),crossDayBothToggle=$('crossDayBothToggle');
 
   /* ---------- 工具 ---------- */
   function pad(n){return (n<10?'0':'')+n;}
@@ -998,8 +1007,16 @@ var data = [];
       endInput.value=rec.endTime||'';
       reasonInput.value=rec.reason||'';
       crossDay=!!rec.crossDay;
-      crossDayInput.checked=crossDay;
-      crossDayHint.textContent='';
+      crossModeManual=true;
+      if(crossDay){
+        crossMode=(rec.date===addDaysStr(selectedDate,-1))?'same':'next';
+        showCrossField(true);
+        setCrossModeUI(crossMode);
+        crossDayHint.textContent=crossDayHintText(startInput.value,endInput.value);
+      }else{
+        crossMode='next';
+        showCrossField(false);
+      }
     }else{
       var now=new Date();
       startInput.value=pad(now.getHours())+':'+pad(now.getMinutes());
@@ -1007,6 +1024,9 @@ var data = [];
       endInput.value=pad(eh.getHours())+':'+pad(eh.getMinutes());
       reasonInput.value='';
       crossDay=false;
+      crossMode='next';
+      crossModeManual=false;
+      showCrossField(false);
       syncCrossDay();
     }
     formError.textContent='';
@@ -1014,39 +1034,52 @@ var data = [];
     modal.classList.add('open');
   }
   function closeForm(){modal.classList.remove('open');}
+  function autoCrossMode(s,e){
+    if(selectedDate===todayStr()){
+      var now=new Date();
+      var nowMin=now.getHours()*60+now.getMinutes();
+      if(timeToMin(e)>=nowMin) return 'same';
+    }
+    return 'next';
+  }
+  function setCrossModeUI(mode){
+    crossNextInput.checked=(mode==='next');
+    crossSameInput.checked=(mode==='same');
+  }
+  function showCrossField(show){
+    crossDayField.style.display=show?'':'none';
+    if(!show){
+      crossNextInput.checked=false;
+      crossSameInput.checked=false;
+      crossDayHint.textContent='';
+    }
+  }
   function getCrossDatePlan(s,e){
     var isCross=!!(s && e && timeToMin(e) < timeToMin(s));
-    var baseDate=selectedDate;
-    if(editingId){
-      var rec=data.find(function(x){return x.id===editingId;});
-      if(rec) baseDate=rec.date;
-    }
-    var startDate=baseDate, endDate=baseDate, shifted=false;
+    var startDate=selectedDate, endDate=selectedDate;
     if(isCross){
-      if(!editingId && crossDay && baseDate===todayStr()){
-        var now=new Date();
-        var nowMin=now.getHours()*60+now.getMinutes();
-        if(timeToMin(e)>=nowMin){ startDate=addDaysStr(baseDate,-1); shifted=true; }
-      }
-      if(crossDay) endDate=addDaysStr(startDate,1);
+      if(crossMode==='same'){ startDate=addDaysStr(selectedDate,-1); endDate=selectedDate; }
+      else { startDate=selectedDate; endDate=addDaysStr(selectedDate,1); }
     }
-    return {startDate:startDate, endDate:endDate, shifted:shifted, isCross:isCross};
+    return {startDate:startDate, endDate:endDate, isCross:isCross};
   }
   function crossDayHintText(s,e){
     var plan=getCrossDatePlan(s,e);
-    return (plan.shifted?'已按当前时间识别为跨天：':'已识别为跨天：')+md(plan.startDate)+' '+s+' → '+md(plan.endDate)+' '+e+(plan.shifted?'（开始日期自动设为昨天）':'');
+    if(!plan.isCross) return '';
+    return md(plan.startDate)+' '+s+' → '+md(plan.endDate)+' '+e;
   }
   function syncCrossDay(){
     var s=startInput.value, e=endInput.value;
     if(s && e && timeToMin(e) < timeToMin(s)){
       crossDay=true;
-      crossDayInput.checked=true;
+      showCrossField(true);
+      if(!crossModeManual) crossMode=autoCrossMode(s,e);
+      if(crossMode!=='same') crossMode='next';
+      setCrossModeUI(crossMode);
       crossDayHint.textContent=crossDayHintText(s,e);
-      crossDayHint.style.color='var(--ink-soft)';
     }else if(s && e){
       crossDay=false;
-      crossDayInput.checked=false;
-      crossDayHint.textContent='';
+      showCrossField(false);
     }
   }
   function saveRecord(){
@@ -1058,7 +1091,12 @@ var data = [];
     if(crossDay) dur+=1440;
     var plan=getCrossDatePlan(s,e);
     var wasEdit=!!editingId;
-    var recDate=wasEdit?selectedDate:plan.startDate;
+    var recDate=plan.startDate;
+    var originalDate=selectedDate;
+    if(wasEdit){
+      var oldRec=data.find(function(x){return x.id===editingId;});
+      if(oldRec) originalDate=oldRec.date;
+    }
     var rec={
       id:editingId||('e'+Date.now()+Math.random().toString(36).slice(2,7)),
       date:recDate,startTime:s,endTime:e,crossDay:crossDay,duration:dur>0?dur:0,
@@ -1066,15 +1104,15 @@ var data = [];
     };
     if(editingId){
       var i=data.findIndex(function(x){return x.id===editingId;});
-      if(i>=0){rec.date=data[i].date;pushAction({type:'edit',id:rec.id,before:data[i],after:rec});data[i]=rec;}
+      if(i>=0){pushAction({type:'edit',id:rec.id,before:data[i],after:rec});data[i]=rec;}
     }else{
       data.push(rec); pushAction({type:'add',record:rec});
     }
-    var moved=!wasEdit && recDate!==selectedDate;
+    var moved=recDate!==originalDate;
     saveData().then(function(){
       if(moved){ selectedDate=recDate; var d0=parseDate(recDate); calYear=d0.getFullYear(); calMonth=d0.getMonth(); }
       closeForm(); renderAll();
-      toast(moved?'记录已保存（开始日期自动设为 '+md(recDate)+'）':(wasEdit?'记录已更新':'记录已保存'));
+      toast(wasEdit?(moved?'记录已更新（开始日期改为 '+md(recDate)+'）':'记录已更新'):(moved?'记录已保存（开始日期：'+md(recDate)+'）':'记录已保存'));
     });
   }
   function deleteRecord(id){
@@ -1365,20 +1403,20 @@ var data = [];
   startInput.addEventListener('input',syncCrossDay);
   endInput.addEventListener('change',syncCrossDay);
   endInput.addEventListener('input',syncCrossDay);
-  crossDayInput.onchange=function(){
-    crossDay=this.checked;
+  function onCrossModeChange(){
+    if(!this.checked) return;
+    crossMode=this.value;
+    crossModeManual=true;
     var s=startInput.value, e=endInput.value;
-    if(!crossDay && s && e && timeToMin(e) < timeToMin(s)){
-      crossDayHint.textContent='结束时间早于开始时间，若不跨天，时间设置可能有误';
-      crossDayHint.style.color='#C96F5E';
-    }else if(crossDay && s && e && timeToMin(e) < timeToMin(s)){
+    if(s && e && timeToMin(e) < timeToMin(s)){
+      crossDay=true;
+      showCrossField(true);
+      setCrossModeUI(crossMode);
       crossDayHint.textContent=crossDayHintText(s,e);
-      crossDayHint.style.color='var(--ink-soft)';
-    }else{
-      crossDayHint.textContent=crossDay?'已标记为次日结束':'';
-      crossDayHint.style.color='var(--ink-soft)';
     }
-  };
+  }
+  crossNextInput.onchange=onCrossModeChange;
+  crossSameInput.onchange=onCrossModeChange;
 
   $('backupBtn').onclick=openBackup;
   $('backupCloseBtn').onclick=closeBackup;
