@@ -7,7 +7,7 @@
 <p align="center">
   <img alt="纯前端" src="https://img.shields.io/badge/纯前端-HTML%20%2F%20CSS%20%2F%20JS-C9B39F?style=flat-square" />
   <img alt="本地存储" src="https://img.shields.io/badge/数据存储-LocalStorage-B89B83?style=flat-square" />
-  <img alt="PWA" src="https://img.shields.io/badge/PWA-可添加到主屏幕-9A93A0?style=flat-square" />
+  <img alt="主屏幕" src="https://img.shields.io/badge/主屏幕-可添加到主屏幕-9A93A0?style=flat-square" />
 </p>
 
 ## ✨ 核心功能
@@ -21,7 +21,7 @@
 - **跨天记录**：结束时间早于开始时间时自动识别为「次日结束」，熬夜跨午夜也能准确记录时长；可在设置中让它在次日也显示（仅显示、不影响统计）。
 - **未来日期标记**：日历中未来的日期偏暗并带标识，未来日期上的记录不计入统计，方便记录计划又不影响当前数据。
 - **统计更聪明**：最高频情绪并列时会并列显示（也可在设置中改为显示「无」）；点击月份标题可快速跳转任意月；长按「撤回」可取消上一次撤回。
-- **原生般体验**：支持添加到手机主屏幕（PWA），附带常见问题 FAQ 与隐私提示。
+- **原生般体验**：支持添加到手机主屏幕（Apple Touch Icon），附带常见问题 FAQ 与隐私提示。
 
 ## 📸 界面预览
 
@@ -64,7 +64,7 @@
 - 原生 HTML + CSS + JavaScript，无任何外部框架与 CDN 依赖。
 - LocalStorage 本地持久化。
 - 原生 SVG 绘制动态图表。
-- PWA Manifest + Apple Touch Icon。
+- Apple Touch Icon（可添加到主屏幕）。
 
 ## 📬 联系与反馈
 
