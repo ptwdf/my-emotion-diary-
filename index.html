@@ -105,6 +105,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .cal-cell.lvl3{background:#D3A87B;color:#fff;font-weight:700;}
 .cal-cell.sel{outline:2px solid var(--accent-deep);outline-offset:-2px;}
 .cal-cell.today{box-shadow:inset 0 0 0 1.5px var(--accent);}
+.cal-cell.future{color:#B9B1AA;background:#F3F0EB;position:relative;}
+.cal-cell.future::after{content:'';position:absolute;top:4px;right:4px;width:3px;height:3px;border-radius:50%;background:#C9C1B9;}
+.cal-cell.future:hover{background:#ECE7E0;}
 .cal-legend{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:10.5px;color:var(--ink-soft);}
 .cal-legend i{width:10px;height:10px;border-radius:3px;display:inline-block;}
 
@@ -232,7 +235,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
         <div class="cal-head"><button id="calPrev">‹</button><div id="calTitle"></div><button id="calNext">›</button></div>
         <div class="cal-week"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
         <div class="cal-grid" id="calGrid"></div>
-        <div class="cal-legend"><span>少</span><i style="background:#F2E6D8"></i><i style="background:#E6CBAE"></i><i style="background:#D3A87B"></i><span>多（次数）</span></div>
+        <div class="cal-legend"><span>少</span><i style="background:#F2E6D8"></i><i style="background:#E6CBAE"></i><i style="background:#D3A87B"></i><span>多（次数）</span><span style="margin-left:2px;">·</span><i style="background:#F3F0EB;box-shadow:inset 0 0 0 1px #DDD6CD;"></i><span>未来</span></div>
       </section>
       <section class="panel">
         <div class="stats-tabs"><button class="tab active" data-range="week">周统计</button><button class="tab" data-range="month">月统计</button></div>
@@ -309,12 +312,18 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
     <div id="settingsBody"></div>
     <p style="font-size:11.5px;color:var(--ink-soft);line-height:1.7;margin-top:12px;">默认情绪仅可修改图标，不可删除；自定义情绪可编辑名称和图标，也可删除。重命名或删除不会影响历史记录中的情绪显示（未找到时显示为灰色）。</p>
     <div style="margin-top:16px;padding:12px 14px;background:#FAF6F1;border-radius:14px;">
-      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">统计显示</div>
+      <div style="font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:8px;">显示设置</div>
       <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
         <span style="font-size:12.5px;color:var(--ink);">最高频情绪并列时显示「无」</span>
         <input type="checkbox" id="tieModeToggle" style="width:16px;height:16px;accent-color:var(--accent-deep);margin:0;">
       </label>
-      <p style="font-size:11px;color:var(--ink-soft);line-height:1.7;margin-top:6px;">关闭时并列显示所有最高频情绪；开启时显示「无（当前时间段内所有情绪记录频率相同）」。</p>
+      <p style="font-size:11px;color:var(--ink-soft);line-height:1.7;margin-top:4px;">关闭时并列显示所有最高频情绪；开启时显示「无（当前时间段内所有情绪记录频率相同）」。</p>
+      <div style="height:1px;background:var(--line);margin:10px 0;"></div>
+      <label style="display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;">
+        <span style="font-size:12.5px;color:var(--ink);">跨天记录在次日也显示</span>
+        <input type="checkbox" id="crossDayBothToggle" style="width:16px;height:16px;accent-color:var(--accent-deep);margin:0;">
+      </label>
+      <p style="font-size:11px;color:var(--ink-soft);line-height:1.7;margin-top:4px;">关闭时跨天记录只显示在开始那天；开启时次日也显示（仅显示，统计仍只按开始那天计算）。</p>
     </div>
   </div>
 </div>
@@ -471,6 +480,7 @@ var data = [];
   var EMOTION_CONFIG_KEY='emotion_tree_hole_emotions';
   var PRIVACY_KEY='emotion_tree_hole_privacy_date';
   var TIE_MODE_KEY='emotion_tree_hole_tie_mode';
+  var CROSS_DAY_BOTH_KEY='emotion_tree_hole_crossday_both';
 
   var selectedDate=fmtDate(new Date()), calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
   var editingId=null, statsRange='week', lastAction=null, confirmResolve=null, inputCallback=null;
@@ -481,12 +491,13 @@ var data = [];
   var generatedBackupFiles = [];
   var crossDay=false;
   var tieShowNone=false;
+  var crossDayShowBoth=false;
   var pickerYear=new Date().getFullYear();
 
   var $=function(id){return document.getElementById(id);};
   var dateBig=$('dateBig'),dateSub=$('dateSub'),dayList=$('dayList'),calTitle=$('calTitle'),calGrid=$('calGrid'),statsBody=$('statsBody');
   var modal=$('modal'),startInput=$('startInput'),endInput=$('endInput'),reasonInput=$('reasonInput'),formError=$('formError'),modalTitle=$('modalTitle'),undoBtn=$('undoBtn');
-  var crossDayInput=$('crossDayInput'),crossDayHint=$('crossDayHint'),tieModeToggle=$('tieModeToggle');
+  var crossDayInput=$('crossDayInput'),crossDayHint=$('crossDayHint'),tieModeToggle=$('tieModeToggle'),crossDayBothToggle=$('crossDayBothToggle');
 
   /* ---------- 工具 ---------- */
   function pad(n){return (n<10?'0':'')+n;}
@@ -498,6 +509,8 @@ var data = [];
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function hash(s){var h=0,i;for(i=0;i<s.length;i++){h=(h*31+s.charCodeAt(i))|0;}return Math.abs(h);}
   function dayRecords(d){return data.filter(function(r){return r.date===d;}).sort(function(a,b){return a.startTime<b.startTime?-1:1;});}
+  function isFutureDate(ds){return ds>todayStr();}
+  function addDaysStr(ds,n){var d=parseDate(ds);d.setDate(d.getDate()+n);return fmtDate(d);}
 
   /* ---------- Toast（支持自定义停留时长） ---------- */
   var toastTimer=null;
@@ -543,6 +556,8 @@ var data = [];
   }
   function loadTieMode(){ try{ tieShowNone = (localStorage.getItem(TIE_MODE_KEY)==='none'); }catch(e){ tieShowNone=false; } }
   function saveTieMode(){ try{ localStorage.setItem(TIE_MODE_KEY, tieShowNone?'none':'list'); }catch(e){} }
+  function loadCrossDayBoth(){ try{ crossDayShowBoth = (localStorage.getItem(CROSS_DAY_BOTH_KEY)==='1'); }catch(e){ crossDayShowBoth=false; } }
+  function saveCrossDayBoth(){ try{ localStorage.setItem(CROSS_DAY_BOTH_KEY, crossDayShowBoth?'1':'0'); }catch(e){} }
 
   /* ---------- 数据加载与迁移（原生 localStorage，保持不变） ---------- */
   function loadData(){
@@ -771,33 +786,52 @@ var data = [];
   function clearAction(){lastAction=null;updateUndo();}
 
   /* ---------- 渲染：日记录 ---------- */
+  function recordCard(r, isSpill){
+    var emos=r.emotions||[];
+    var tagsHtml=emos.map(function(emo){
+      var e=getEmotionByKey(emo)||{emoji:'❓',c:'#9A93A0',bg:'#F0F0F0'};
+      return '<span class="rec-tag" style="background:'+e.bg+';color:'+e.c+';">'+e.emoji+' '+esc(emo)+'</span>';
+    }).join('');
+    var badge='';
+    var timeHtml;
+    if(isSpill){
+      badge='<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#9A93A0;background:#F2ECE5;padding:1px 6px;border-radius:6px;margin-right:5px;">跨天</span>';
+      timeHtml=esc(r.startTime)+' – '+esc(r.endTime);
+    }else{
+      if(isFutureDate(r.date)){
+        badge='<span style="display:inline-block;font-size:10.5px;font-weight:700;color:#A79E96;background:#EFEBE5;padding:1px 6px;border-radius:6px;margin-right:5px;">未来</span>';
+      }
+      timeHtml=esc(r.startTime)+' – '+(r.crossDay?'次日 ':'')+esc(r.endTime);
+    }
+    return '<div class="rec" data-id="'+esc(r.id)+'">'+
+      '<div class="rec-body">'+
+        '<div class="rec-tags">'+tagsHtml+'</div>'+
+        '<div class="rec-time">'+badge+timeHtml+'</div>'+
+        (r.reason?'<div class="rec-reason">'+esc(r.reason)+'</div>':'<div class="rec-reason muted">（未填写原因）</div>')+
+      '</div><div class="rec-actions">'+
+        '<button class="iconbtn" data-act="edit">✎</button>'+
+        '<button class="iconbtn del" data-act="del"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>'+
+      '</div></div>';
+  }
   function renderDayList(){
     var d=parseDate(selectedDate);
     dateBig.textContent=d.getFullYear()+'年'+(d.getMonth()+1)+'月'+d.getDate()+'日';
     var wd='日一二三四五六'.charAt(d.getDay());
     var recs=dayRecords(selectedDate);
-    dateSub.textContent='星期'+wd+' · 共 '+recs.length+' 条记录';
-    if(recs.length===0){
+    var spill=[];
+    if(crossDayShowBoth){
+      var prev=addDaysStr(selectedDate,-1);
+      spill=data.filter(function(r){return r.crossDay && r.date===prev;}).sort(function(a,b){return a.startTime<b.startTime?-1:1;});
+    }
+    var total=recs.length+spill.length;
+    dateSub.textContent='星期'+wd+' · 共 '+total+' 条记录'+(isFutureDate(selectedDate)?' · 未来（不计入统计）':'');
+    if(total===0){
       var idx=hash(selectedDate)%EMPTY_MSGS.length;
       dayList.innerHTML='<div class="empty"><div class="empty-emoji">🌿</div><div class="empty-text">'+EMPTY_MSGS[idx]+'</div></div>';
       return;
     }
-    dayList.innerHTML=recs.map(function(r){
-      var emos=r.emotions||[];
-      var tagsHtml=emos.map(function(emo){
-        var e=getEmotionByKey(emo)||{emoji:'❓',c:'#9A93A0',bg:'#F0F0F0'};
-        return '<span class="rec-tag" style="background:'+e.bg+';color:'+e.c+';">'+e.emoji+' '+esc(emo)+'</span>';
-      }).join('');
-      return '<div class="rec" data-id="'+esc(r.id)+'">'+
-        '<div class="rec-body">'+
-          '<div class="rec-tags">'+tagsHtml+'</div>'+
-          '<div class="rec-time">'+esc(r.startTime)+' – '+(r.crossDay?'次日 ':'')+esc(r.endTime)+'</div>'+
-          (r.reason?'<div class="rec-reason">'+esc(r.reason)+'</div>':'<div class="rec-reason muted">（未填写原因）</div>')+
-        '</div><div class="rec-actions">'+
-          '<button class="iconbtn" data-act="edit">✎</button>'+
-          '<button class="iconbtn del" data-act="del"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>'+
-        '</div></div>';
-    }).join('');
+    dayList.innerHTML=spill.map(function(r){return recordCard(r,true);}).join('')+
+      recs.map(function(r){return recordCard(r,false);}).join('');
   }
 
   /* ---------- 渲染：日历 ---------- */
@@ -807,8 +841,10 @@ var data = [];
     var html='',i,d,ds,recs,lvl,cls;
     for(i=0;i<startDow;i++){html+='<div class="cal-cell blank"></div>';}
     for(d=1;d<=daysInMonth;d++){
-      ds=fmtDate(new Date(calYear,calMonth,d)); recs=dayRecords(ds); lvl=recs.length; if(lvl>3) lvl=3;
-      cls='cal-cell'; if(lvl>0){cls+=' lvl'+lvl;} if(ds===selectedDate){cls+=' sel';} if(ds===todayStr()){cls+=' today';}
+      ds=fmtDate(new Date(calYear,calMonth,d)); recs=dayRecords(ds);
+      var future=isFutureDate(ds);
+      lvl=future?0:(recs.length>3?3:recs.length);
+      cls='cal-cell'; if(future){cls+=' future';} else if(lvl>0){cls+=' lvl'+lvl;} if(ds===selectedDate){cls+=' sel';} if(ds===todayStr()){cls+=' today';}
       html+='<div class="'+cls+'" data-date="'+ds+'">'+d+'</div>';
     }
     calGrid.innerHTML=html;
@@ -876,6 +912,7 @@ var data = [];
       var ym=selectedDate.slice(0,7);
       recs=data.filter(function(r){return (r.date||'').indexOf(ym)===0;});
     }
+    recs=recs.filter(function(r){return !isFutureDate(r.date);});
     var counts=collectEmotionCounts(recs);
     var cnt=recs.length, maxC=0, topEmotions=[], k;
     for(k in counts){
@@ -982,7 +1019,7 @@ var data = [];
     };
     if(editingId){
       var i=data.findIndex(function(x){return x.id===editingId;});
-      if(i>=0){pushAction({type:'edit',id:rec.id,before:data[i]});data[i]=rec;}
+      if(i>=0){rec.date=data[i].date;pushAction({type:'edit',id:rec.id,before:data[i]});data[i]=rec;}
     }else{
       data.push(rec); pushAction({type:'add',id:rec.id});
     }
@@ -1074,7 +1111,7 @@ var data = [];
     body.innerHTML=html;
     $('undoEmotionBtn').disabled=!lastEmotionAction;
   }
-  function openSettings(){ renderSettings(); tieModeToggle.checked=tieShowNone; $('settingsModal').classList.add('open'); }
+  function openSettings(){ renderSettings(); tieModeToggle.checked=tieShowNone; crossDayBothToggle.checked=crossDayShowBoth; $('settingsModal').classList.add('open'); }
   function closeSettings(){ $('settingsModal').classList.remove('open'); }
 
   $('settingsBtn').onclick=openSettings;
@@ -1084,6 +1121,11 @@ var data = [];
     tieShowNone=this.checked;
     saveTieMode();
     renderStats();
+  };
+  crossDayBothToggle.onchange=function(){
+    crossDayShowBoth=this.checked;
+    saveCrossDayBoth();
+    renderAll();
   };
   $('refreshEmotionsBtn').onclick=function(){
     renderSettings();
@@ -1315,7 +1357,9 @@ var data = [];
     migrateData();
     loadEmotionConfig();
     loadTieMode();
+    loadCrossDayBoth();
     tieModeToggle.checked=tieShowNone;
+    crossDayBothToggle.checked=crossDayShowBoth;
     renderAll();
     initPrivacy();
   });
