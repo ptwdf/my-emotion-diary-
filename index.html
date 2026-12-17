@@ -42,7 +42,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .app-actions{display:flex;align-items:center;gap:10px;flex:none;margin-left:auto;}
 
 /* 撤回（文字胶囊） */
-.undobtn{border:1px solid var(--line);background:#FBF8F4;color:var(--accent-deep);padding:8px 14px;border-radius:999px;font-size:12.5px;cursor:pointer;flex:none;transition:background .12s, transform .12s;white-space:nowrap;font-family:inherit;box-shadow:0 2px 6px rgba(120,105,90,.06);}
+.undobtn{border:1px solid var(--line);background:#FBF8F4;color:var(--accent-deep);padding:8px 14px;border-radius:999px;font-size:12.5px;cursor:pointer;flex:none;transition:background .12s, transform .12s;white-space:nowrap;font-family:inherit;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 2px 6px rgba(120,105,90,.06);}
 .undobtn:hover{background:#F0E9E1;color:var(--ink);}
 .undobtn:active{background:#E8DFD5;transform:scale(.97);}
 .undobtn:disabled{opacity:.4;cursor:not-allowed;background:#FBF8F4;color:var(--accent-deep);}
@@ -141,6 +141,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .modal-card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:22px;padding:22px;box-shadow:0 24px 60px rgba(80,60,40,.25);max-height:92vh;overflow:auto;}
 .modal.open .modal-card{animation:slideUp .22s ease both;}
 .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+.modal-head.sticky{position:sticky;top:0;background:#fff;z-index:2;margin-bottom:0;padding-bottom:12px;border-bottom:1px solid var(--line);}
 .modal-head h2{font-size:17px;font-weight:700;}
 .close{width:30px;height:30px;border-radius:50%;border:none;background:#F2ECE5;color:var(--ink-soft);cursor:pointer;font-size:14px;line-height:1;flex:none;}
 .field{margin-bottom:14px;}
@@ -303,7 +304,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 <div class="modal" id="settingsModal">
   <div class="modal-backdrop" id="settingsBackdrop"></div>
   <div class="modal-card" style="max-width:480px;">
-    <div class="modal-head"><h2>情绪设置</h2><button class="close" id="settingsCloseBtn">✕</button></div>
+    <div class="modal-head sticky"><h2>情绪设置</h2><button class="close" id="settingsCloseBtn">✕</button></div>
     <div style="display:flex;gap:8px;margin-bottom:14px;">
       <button class="btn ghost small" id="addCustomEmotionBtn" style="flex:1;">+ 新增自定义情绪</button>
       <button class="btn ghost small" id="refreshEmotionsBtn" style="flex:1;">刷新</button>
@@ -483,7 +484,7 @@ var data = [];
   var CROSS_DAY_BOTH_KEY='emotion_tree_hole_crossday_both';
 
   var selectedDate=fmtDate(new Date()), calYear=new Date().getFullYear(), calMonth=new Date().getMonth();
-  var editingId=null, statsRange='week', lastAction=null, confirmResolve=null, inputCallback=null;
+  var editingId=null, statsRange='week', lastAction=null, lastUndone=null, confirmResolve=null, inputCallback=null;
   var selectedEmotions=new Set();
   var pickerExpanded=false;
   var lastEmotionAction=null;
@@ -781,9 +782,9 @@ var data = [];
   };
 
   /* ---------- 撤回（记录操作） ---------- */
-  function pushAction(a){lastAction=a;updateUndo();}
-  function updateUndo(){undoBtn.disabled=!lastAction;}
-  function clearAction(){lastAction=null;updateUndo();}
+  function pushAction(a){lastAction=a;lastUndone=null;updateUndo();}
+  function updateUndo(){undoBtn.disabled=!(lastAction||lastUndone);}
+  function clearAction(){lastAction=null;lastUndone=null;updateUndo();}
 
   /* ---------- 渲染：日记录 ---------- */
   function recordCard(r, isSpill){
@@ -1019,9 +1020,9 @@ var data = [];
     };
     if(editingId){
       var i=data.findIndex(function(x){return x.id===editingId;});
-      if(i>=0){rec.date=data[i].date;pushAction({type:'edit',id:rec.id,before:data[i]});data[i]=rec;}
+      if(i>=0){rec.date=data[i].date;pushAction({type:'edit',id:rec.id,before:data[i],after:rec});data[i]=rec;}
     }else{
-      data.push(rec); pushAction({type:'add',id:rec.id});
+      data.push(rec); pushAction({type:'add',record:rec});
     }
     saveData().then(function(){closeForm();renderAll();toast(editingId?'记录已更新':'记录已保存');});
   }
@@ -1032,11 +1033,36 @@ var data = [];
   }
   function undo(){
     if(!lastAction)return;
-    var a=lastAction; clearAction();
-    if(a.type==='add'){ data=data.filter(function(x){return x.id!==a.id;}); }
+    var a=lastAction; lastAction=null; lastUndone=a; updateUndo();
+    if(a.type==='add'){ data=data.filter(function(x){return x.id!==a.record.id;}); }
     else if(a.type==='edit'){ var i=data.findIndex(function(x){return x.id===a.id;}); if(i>=0){data[i]=a.before;} }
     else if(a.type==='del'){ data.splice(a.index,0,a.record); }
-    saveData().then(function(){renderAll();toast('已撤回上一次操作');});
+    saveData().then(function(){renderAll();toast('长按撤回可撤销当前操作',3600);});
+  }
+  function cancelUndo(){
+    if(!lastUndone)return;
+    var a=lastUndone; lastUndone=null; updateUndo();
+    if(a.type==='add'){ data.push(a.record); }
+    else if(a.type==='edit'){ var i=data.findIndex(function(x){return x.id===a.id;}); if(i>=0){data[i]=a.after;} }
+    else if(a.type==='del'){ data=data.filter(function(x){return x.id!==a.record.id;}); }
+    saveData().then(function(){renderAll();toast('已取消撤回');});
+  }
+  var undoPressTimer=null, undoLongPressed=false;
+  function onUndoLongPress(){
+    if(!lastUndone) return;
+    askConfirm('是否取消撤回操作？', function(ok){ if(ok) cancelUndo(); });
+  }
+  function startUndoPress(){
+    undoLongPressed=false;
+    clearTimeout(undoPressTimer);
+    undoPressTimer=setTimeout(function(){
+      undoLongPressed=true;
+      onUndoLongPress();
+    }, 600);
+  }
+  function cancelUndoPress(){
+    clearTimeout(undoPressTimer);
+    undoPressTimer=null;
   }
   function shiftDay(n){
     var d=parseDate(selectedDate);d.setDate(d.getDate()+n);
@@ -1262,7 +1288,18 @@ var data = [];
   $('cancelBtn').onclick=closeForm;
   $('closeBtn').onclick=closeForm;
   $('modalBackdrop').onclick=closeForm;
-  undoBtn.onclick=undo;
+  undoBtn.onclick=function(){
+    var lp=undoLongPressed; undoLongPressed=false;
+    if(lp) return;
+    undo();
+  };
+  undoBtn.addEventListener('mousedown',startUndoPress);
+  undoBtn.addEventListener('touchstart',startUndoPress,{passive:true});
+  undoBtn.addEventListener('mouseup',cancelUndoPress);
+  undoBtn.addEventListener('mouseleave',cancelUndoPress);
+  undoBtn.addEventListener('touchend',cancelUndoPress);
+  undoBtn.addEventListener('touchcancel',cancelUndoPress);
+  undoBtn.addEventListener('contextmenu',function(e){e.preventDefault();});
   startInput.addEventListener('change',syncCrossDay);
   startInput.addEventListener('input',syncCrossDay);
   endInput.addEventListener('change',syncCrossDay);
