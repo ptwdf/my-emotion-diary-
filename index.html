@@ -141,7 +141,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 .modal-card{position:relative;width:100%;max-width:420px;background:#fff;border-radius:22px;padding:22px;box-shadow:0 24px 60px rgba(80,60,40,.25);max-height:92vh;overflow:auto;}
 .modal.open .modal-card{animation:slideUp .22s ease both;}
 .modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
-.modal-head.sticky{position:sticky;top:0;background:#fff;z-index:2;margin-bottom:0;padding-bottom:12px;border-bottom:1px solid var(--line);}
+.modal-head.sticky{position:sticky;top:0;background:#fff;z-index:2;margin-bottom:0;padding:22px 0 14px;border-bottom:1px solid var(--line);}
 .modal-head h2{font-size:17px;font-weight:700;}
 .close{width:30px;height:30px;border-radius:50%;border:none;background:#F2ECE5;color:var(--ink-soft);cursor:pointer;font-size:14px;line-height:1;flex:none;}
 .field{margin-bottom:14px;}
@@ -303,7 +303,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
 <!-- 情绪设置弹窗 -->
 <div class="modal" id="settingsModal">
   <div class="modal-backdrop" id="settingsBackdrop"></div>
-  <div class="modal-card" style="max-width:480px;">
+  <div class="modal-card" style="max-width:480px;padding-top:0;">
     <div class="modal-head sticky"><h2>情绪设置</h2><button class="close" id="settingsCloseBtn">✕</button></div>
     <div style="display:flex;gap:8px;margin-bottom:14px;">
       <button class="btn ghost small" id="addCustomEmotionBtn" style="flex:1;">+ 新增自定义情绪</button>
@@ -1048,8 +1048,18 @@ var data = [];
     saveData().then(function(){renderAll();toast('已取消撤回');});
   }
   var undoPressTimer=null, undoLongPressed=false;
+  function shieldNextClick(){
+    var handler=function(e){
+      e.stopPropagation();
+      e.preventDefault();
+      document.removeEventListener('click', handler, true);
+    };
+    document.addEventListener('click', handler, true);
+    setTimeout(function(){ document.removeEventListener('click', handler, true); }, 1000);
+  }
   function onUndoLongPress(){
     if(!lastUndone) return;
+    shieldNextClick();
     askConfirm('是否取消撤回操作？', function(ok){ if(ok) cancelUndo(); });
   }
   function startUndoPress(){
