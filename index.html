@@ -432,7 +432,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans G
       </div>
       <div class="faq-item">
         <div class="faq-q">🌙 跨天（熬夜到第二天）怎么记录？</div>
-        <div class="faq-a">记录时若「结束时间」早于「开始时间」（比如 23:00 → 次日 01:00），会自动识别为跨天并勾选「跨天（次日结束）」，时长按次日计算，列表中显示「次日」。跨天记录默认归到开始那一天、统计也只按开始那天算；可在 ⚙️ 情绪设置里开启「跨天记录在次日也显示」，让它次日也显示（仅显示、不影响统计）。</div>
+        <div class="faq-a">记录时若「结束时间」早于「开始时间」（比如 23:00 → 次日 01:00），会自动识别为跨天并勾选「跨天（次日结束）」，时长按次日计算，列表中显示「次日」。凌晨补记前一天时，会按当前时刻判断：结束时刻早于当前时间，按“今天 → 明天”处理；结束时刻晚于等于当前时间，按“昨天 → 今天”处理（如 01:30 补记 17 日 23:30–18 日 01:30，会自动归到 17 日）。跨天记录默认归到开始那一天、统计也只按开始那天算；可在 ⚙️ 情绪设置里开启「跨天记录在次日也显示」，让它次日也显示（仅显示、不影响统计）。</div>
       </div>
       <div class="faq-item">
         <div class="faq-q">🗓 怎么快速跳转到某个月？</div>
@@ -532,6 +532,7 @@ var data = [];
   function dayRecords(d){return data.filter(function(r){return r.date===d;}).sort(function(a,b){return a.startTime<b.startTime?-1:1;});}
   function isFutureDate(ds){return ds>todayStr();}
   function addDaysStr(ds,n){var d=parseDate(ds);d.setDate(d.getDate()+n);return fmtDate(d);}
+  function md(ds){var d=parseDate(ds);return (d.getMonth()+1)+'月'+d.getDate()+'日';}
 
   /* ---------- Toast（支持自定义停留时长） ---------- */
   var toastTimer=null;
@@ -1013,12 +1014,34 @@ var data = [];
     modal.classList.add('open');
   }
   function closeForm(){modal.classList.remove('open');}
+  function getCrossDatePlan(s,e){
+    var isCross=!!(s && e && timeToMin(e) < timeToMin(s));
+    var baseDate=selectedDate;
+    if(editingId){
+      var rec=data.find(function(x){return x.id===editingId;});
+      if(rec) baseDate=rec.date;
+    }
+    var startDate=baseDate, endDate=baseDate, shifted=false;
+    if(isCross){
+      if(!editingId && crossDay && baseDate===todayStr()){
+        var now=new Date();
+        var nowMin=now.getHours()*60+now.getMinutes();
+        if(timeToMin(e)>=nowMin){ startDate=addDaysStr(baseDate,-1); shifted=true; }
+      }
+      if(crossDay) endDate=addDaysStr(startDate,1);
+    }
+    return {startDate:startDate, endDate:endDate, shifted:shifted, isCross:isCross};
+  }
+  function crossDayHintText(s,e){
+    var plan=getCrossDatePlan(s,e);
+    return (plan.shifted?'已按当前时间识别为跨天：':'已识别为跨天：')+md(plan.startDate)+' '+s+' → '+md(plan.endDate)+' '+e+(plan.shifted?'（开始日期自动设为昨天）':'');
+  }
   function syncCrossDay(){
     var s=startInput.value, e=endInput.value;
     if(s && e && timeToMin(e) < timeToMin(s)){
       crossDay=true;
       crossDayInput.checked=true;
-      crossDayHint.textContent='已自动识别为跨天（次日结束）';
+      crossDayHint.textContent=crossDayHintText(s,e);
       crossDayHint.style.color='var(--ink-soft)';
     }else if(s && e){
       crossDay=false;
@@ -1033,9 +1056,12 @@ var data = [];
     if(emotionsArr.length===0){formError.textContent='请至少选择一种情绪';return;}
     var dur=timeToMin(e)-timeToMin(s);
     if(crossDay) dur+=1440;
+    var plan=getCrossDatePlan(s,e);
+    var wasEdit=!!editingId;
+    var recDate=wasEdit?selectedDate:plan.startDate;
     var rec={
       id:editingId||('e'+Date.now()+Math.random().toString(36).slice(2,7)),
-      date:selectedDate,startTime:s,endTime:e,crossDay:crossDay,duration:dur>0?dur:0,
+      date:recDate,startTime:s,endTime:e,crossDay:crossDay,duration:dur>0?dur:0,
       emotions:emotionsArr,reason:reasonInput.value.trim()
     };
     if(editingId){
@@ -1044,7 +1070,12 @@ var data = [];
     }else{
       data.push(rec); pushAction({type:'add',record:rec});
     }
-    saveData().then(function(){closeForm();renderAll();toast(editingId?'记录已更新':'记录已保存');});
+    var moved=!wasEdit && recDate!==selectedDate;
+    saveData().then(function(){
+      if(moved){ selectedDate=recDate; var d0=parseDate(recDate); calYear=d0.getFullYear(); calMonth=d0.getMonth(); }
+      closeForm(); renderAll();
+      toast(moved?'记录已保存（开始日期自动设为 '+md(recDate)+'）':(wasEdit?'记录已更新':'记录已保存'));
+    });
   }
   function deleteRecord(id){
     var i=data.findIndex(function(x){return x.id===id;}); if(i<0)return;
@@ -1340,6 +1371,9 @@ var data = [];
     if(!crossDay && s && e && timeToMin(e) < timeToMin(s)){
       crossDayHint.textContent='结束时间早于开始时间，若不跨天，时间设置可能有误';
       crossDayHint.style.color='#C96F5E';
+    }else if(crossDay && s && e && timeToMin(e) < timeToMin(s)){
+      crossDayHint.textContent=crossDayHintText(s,e);
+      crossDayHint.style.color='var(--ink-soft)';
     }else{
       crossDayHint.textContent=crossDay?'已标记为次日结束':'';
       crossDayHint.style.color='var(--ink-soft)';
